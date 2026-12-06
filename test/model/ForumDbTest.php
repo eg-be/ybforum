@@ -1389,6 +1389,33 @@ final class ForumDbTest extends BaseTest
         $this->db->setPostVisible(666, false);
     }
 
+    public function testsetPostVisibleShouldFailIfAParentPostIsHidden(): void
+    {
+        // rely on a test-database
+        self::createTestDatabase();
+        // hide some post within a thread:
+        $this->db->setPostVisible(20, false);
+
+        // fail to unhide a grandchild
+        $this->expectException(InvalidArgumentException::class);
+        $this->db->setPostVisible(25, true);
+    }
+
+    public function testsetPostVisibleShouldSuceedForSinglePostThread(): void
+    {
+        // rely on a test-database
+        self::createTestDatabase();
+        // hide some post within a thread:
+        $this->db->setPostVisible(8, false);
+        $postThread8 = $this->db->loadPost(8);
+        static::assertTrue($postThread8->isHidden());
+
+        // show again:
+        $this->db->setPostVisible(8, true);
+        $postThread8 = $this->db->loadPost(8);
+        static::assertFalse($postThread8->isHidden());
+    }
+
     public function testisDateWithinConfirmPeriod(): void
     {
         $codeValidInterval = new DateInterval(YbForumConfig::CONF_CODE_VALID_PERIOD);

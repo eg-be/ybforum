@@ -1278,6 +1278,9 @@ class ForumDb extends PDO
         // transaction from up there
         $this->beginTransaction();
         try {
+            if ($show) {
+                $this->validateAllPostsUpToRootAreVisible($postId);
+            }
             $this->setPostVisibleImpl($postId, $show);
             $this->commit();
         } catch (Exception $e) {
@@ -1299,7 +1302,7 @@ class ForumDb extends PDO
         if (!$show && $post->isHidden()) {
             return;
         }
-        // Hide this post
+        // Hide or show this post
         $query = 'UPDATE post_table SET hidden = :hidden '
                 . 'WHERE idpost = :idpost';
         $stmt = $this->prepare($query);
@@ -1307,7 +1310,7 @@ class ForumDb extends PDO
             ':hidden' => ($show ? 0 : 1),
             ':idpost' => $postId,
         ]);
-        // And recursively hide all children
+        // And recursively hide or show all children
         $childrenQuery = 'SELECT idpost FROM post_table '
                 . 'WHERE parent_idpost = :idpost';
         $childrenStmt = $this->prepare($childrenQuery);
@@ -1318,6 +1321,34 @@ class ForumDb extends PDO
         }
         $logger = new Logger($this);
         $logger->logMessage(($show ? LogType::LOG_POST_SHOW : LogType::LOG_POST_HIDDEN), 'PostId: ' . $postId);
+    }
+
+    private function validateAllPostsUpToRootAreVisible(int $postId): void
+    {
+        $post = $this->loadPost($postId);
+        if (!$post) {
+            throw new InvalidArgumentException('No post with id ' . $postId
+                    . ' was found');
+        }
+        if ($post->hasParentPost()) {
+            $this->validateAllPostsUpToRootAreVisibleRecursive($post->getParentPostId());
+        }
+    }
+
+    private function validateAllPostsUpToRootAreVisibleRecursive(int $postId): void
+    {
+        $post = $this->loadPost($postId);
+        if (!$post) {
+            throw new InvalidArgumentException('No post with id ' . $postId
+                    . ' was found');
+        }
+        if ($post->IsHidden()) {
+            throw new InvalidArgumentException('Post with id ' . $postId
+                    . ' is not visible');
+        }
+        if ($post->hasParentPost()) {
+            $this->validateAllPostsUpToRootAreVisibleRecursive($post->getParentPostId());
+        }
     }
 
     /**
